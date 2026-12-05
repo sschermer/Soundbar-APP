@@ -11,7 +11,7 @@ on:
       - '.github/workflows/signal-diagnose.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -48,15 +48,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller fehlgeschlagen: $LASTEXITCODE" }
           if (-not (Test-Path 'dist/Tonmaschine_Signaldiagnose.exe')) { throw 'Diagnose-EXE fehlt' }
 
-      - name: Portable Paket bereitstellen
-        uses: actions/upload-artifact@v4
-        with:
-          name: Tonmaschine_Signaldiagnose_Windows
-          path: |
-            dist/Tonmaschine_Signaldiagnose.exe
-            tools/SIGNALDIAGNOSE_ANLEITUNG.txt
-            LICENSE
-            THIRD_PARTY_NOTICES.md
-            third_party_licenses/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Portable Paket als Prerelease bereitstellen
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = 'signaldiagnose-' + $env:GITHUB_SHA.Substring(0,12)
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          Compress-Archive -Path 'dist/Tonmaschine_Signaldiagnose.exe','tools/SIGNALDIAGNOSE_ANLEITUNG.txt','LICENSE','THIRD_PARTY_NOTICES.md','third_party_licenses' -DestinationPath 'Tonmaschine_Signaldiagnose_Windows.zip' -Force
+          gh release create $tag 'Tonmaschine_Signaldiagnose_Windows.zip' --target $env:GITHUB_SHA --prerelease --latest=false --title 'Tonmaschine Signaldiagnose Windows' --notes 'Automatisch gebautes Diagnosepaket.'
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
